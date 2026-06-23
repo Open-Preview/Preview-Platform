@@ -1,0 +1,20 @@
+import { Module } from "@nestjs/common";
+import { GithubController } from "./github.controller.js";
+import { GithubService } from "./github.service.js";
+import { GithubWebhookGuard } from "./github-webhook.guard.js";
+import { RepositoriesModule } from "../repositories/repositories.module.js";
+import { PullRequestsModule } from "../pull-requests/pull-requests.module.js";
+import { DeploymentsModule } from "../deployments/deployments.module.js";
+import { BuildsModule } from "../builds/builds.module.js";
+
+@Module({
+  imports: [
+    RepositoriesModule,
+    PullRequestsModule,
+    DeploymentsModule,
+    BuildsModule,
+  ],
+  controllers: [GithubController],
+  providers: [GithubService, GithubWebhookGuard],
+})
+export class GithubModule {}

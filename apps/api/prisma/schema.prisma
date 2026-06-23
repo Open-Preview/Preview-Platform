@@ -1,0 +1,89 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum DeploymentStatus {
+  queued
+  cloning
+  building
+  starting
+  health_checking
+  ready
+  failed
+  cancelled
+  destroying
+  destroyed
+}
+
+enum BuildStatus {
+  queued
+  running
+  completed
+  failed
+  cancelled
+}
+
+model Repository {
+  id                  String   @id @default(cuid())
+  githubInstallationId Int?
+  githubRepositoryId  Int?     @unique
+  owner               String
+  name                String
+  defaultBranch       String   @default("main")
+  configuration       Json?
+  createdAt           DateTime @default(now())
+
+  pullRequests PullRequest[]
+}
+
+model PullRequest {
+  id                     String   @id @default(cuid())
+  repositoryId           String
+  githubPullRequestNumber Int
+  headSha                String
+  headBranch             String
+  baseBranch             String
+  state                  String   @default("open")
+  createdAt              DateTime @default(now())
+  closedAt               DateTime?
+
+  repository   Repository   @relation(fields: [repositoryId], references: [id])
+  deployments  Deployment[]
+}
+
+model Deployment {
+  id            String           @id @default(cuid())
+  pullRequestId String
+  commitSha     String
+  status        DeploymentStatus @default(queued)
+  previewUrl    String?
+  containerId   String?
+  imageTag      String?
+  createdAt     DateTime         @default(now())
+  startedAt     DateTime?
+  completedAt   DateTime?
+  expiresAt     DateTime?
+  destroyedAt   DateTime?
+
+  pullRequest PullRequest @relation(fields: [pullRequestId], references: [id])
+  builds      Build[]
+}
+
+model Build {
+  id           String      @id @default(cuid())
+  deploymentId String
+  status       BuildStatus @default(queued)
+  queueJobId   String?
+  startedAt    DateTime?
+  completedAt  DateTime?
+  exitCode     Int?
+  logLocation  String?
+  createdAt    DateTime    @default(now())
+
+  deployment Deployment @relation(fields: [deploymentId], references: [id])
+}

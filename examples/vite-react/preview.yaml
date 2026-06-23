@@ -1,0 +1,13 @@
+version: 1
+
+build:
+  context: .
+  dockerfile: Dockerfile
+
+runtime:
+  port: 80
+  healthcheck: /
+  timeoutMinutes: 5
+
+preview:
+  ttlHours: 72
