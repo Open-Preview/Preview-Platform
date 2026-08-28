@@ -23,6 +23,9 @@ export async function handleCleanupPreview(job: Job<CleanupPreviewJob>) {
       } catch (e) {
         console.warn(`[${deploymentId}] Container stop warning:`, e);
       }
+      // Containers are started without --rm so their logs survive a crash;
+      // removing them here is what actually frees the name and the disk.
+      docker.removeContainer(containerId);
     }
 
     if (imageTag && imageTag !== "unknown") {

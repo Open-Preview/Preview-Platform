@@ -41,6 +41,7 @@ export class OrphanCleaner {
           console.log(`Orphan found: ${container.name} (${container.id}), stopping...`);
           try {
             docker.stopContainer(container.id);
+            docker.removeContainer(container.id);
           } catch (e) {
             console.warn(`Failed to stop orphan ${container.id}:`, e);
           }

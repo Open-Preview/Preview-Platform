@@ -1,0 +1,62 @@
+# Infrastructure only — Postgres, Redis, Traefik.
+#
+#   docker compose -f infra/docker-compose/docker-compose.infra.yml up -d
+#
+# The API and worker run on the host with `pnpm dev`. Preview containers are
+# still attached to the `preview-platform` network so Traefik can route to them,
+# and the worker health-checks them via http://localhost (Traefik's published
+# port 80) with the preview hostname as the Host header.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: preview_platform
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - preview
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    networks:
+      - preview
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  traefik:
+    image: traefik:v3.7
+    command:
+      - "--api.insecure=true"
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--providers.docker.network=preview-platform"
+      - "--entrypoints.web.address=:80"
+    ports:
+      - "80:80"
+      - "8080:8080"
+    networks:
+      - preview
+    volumes:
+      - "/var/run/docker.sock:/var/run/docker.sock:ro"
+
+networks:
+  preview:
+    name: preview-platform
+
+volumes:
+  pgdata:

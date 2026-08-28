@@ -1,4 +1,9 @@
-version: "3.8"
+# Full stack: infrastructure plus the API and worker running in containers.
+#
+#   docker compose -f infra/docker-compose/docker-compose.yml up --build
+#
+# For day-to-day development run docker-compose.infra.yml instead and start the
+# API and worker on the host with `pnpm dev`.
 
 services:
   postgres:
@@ -11,6 +16,8 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    networks:
+      - preview
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
@@ -21,6 +28,8 @@ services:
     image: redis:7-alpine
     ports:
       - "6379:6379"
+    networks:
+      - preview
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -28,15 +37,18 @@ services:
       retries: 5
 
   traefik:
-    image: traefik:v3.0
+    image: traefik:v3.7
     command:
       - "--api.insecure=true"
       - "--providers.docker=true"
       - "--providers.docker.exposedbydefault=false"
+      - "--providers.docker.network=preview-platform"
       - "--entrypoints.web.address=:80"
     ports:
       - "80:80"
       - "8080:8080"
+    networks:
+      - preview
     volumes:
       - "/var/run/docker.sock:/var/run/docker.sock:ro"
 
@@ -49,8 +61,11 @@ services:
       REDIS_URL: redis://redis:6379
       PREVIEW_BASE_DOMAIN: preview.localhost
       PORT: 3001
+      CORS_ORIGIN: http://localhost:5173
     ports:
       - "3001:3001"
+    networks:
+      - preview
     depends_on:
       postgres:
         condition: service_healthy
@@ -66,14 +81,31 @@ services:
       REDIS_URL: redis://redis:6379
       PREVIEW_BASE_DOMAIN: preview.localhost
       PREVIEW_WORKSPACE_DIR: /workspace
+      # Preview containers join this network so Traefik can reach them.
+      PREVIEW_NETWORK: preview-platform
+      # Health checks are routed through Traefik with an explicit Host header.
+      PREVIEW_ROUTER_URL: http://traefik
     volumes:
-      - "/var/run/docker.sock:/var/run/docker.sock:ro"
+      # Read-write: the worker builds images and starts containers through this
+      # socket. A `:ro` mount would not restrict the Docker API anyway.
+      - "/var/run/docker.sock:/var/run/docker.sock"
       - preview-workspace:/workspace
+    networks:
+      - preview
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
+      api:
+        condition: service_started
+
+networks:
+  preview:
+    # Explicit name: compose would otherwise derive it from this directory
+    # ("docker-compose_default"), and the worker attaches preview containers to
+    # this network by name.
+    name: preview-platform
 
 volumes:
   pgdata:

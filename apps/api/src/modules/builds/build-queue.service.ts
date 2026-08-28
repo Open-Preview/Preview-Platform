@@ -32,4 +32,14 @@ export class BuildQueueService implements OnModuleDestroy {
     await this.buildQueue.close();
     await this.cleanupQueue.close();
   }
+
+  async pingRedis(): Promise<boolean> {
+    try {
+      const client = await this.buildQueue.client;
+      await (client as any).ping();
+      return true;
+    } catch {
+      return false;
+    }
+  }
 }

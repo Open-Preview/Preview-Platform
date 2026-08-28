@@ -6,6 +6,7 @@ import { PullRequestsModule } from "./modules/pull-requests/pull-requests.module
 import { DeploymentsModule } from "./modules/deployments/deployments.module.js";
 import { BuildsModule } from "./modules/builds/builds.module.js";
 import { GithubModule } from "./modules/github/github.module.js";
+import { HealthModule } from "./modules/health/health.module.js";
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { GithubModule } from "./modules/github/github.module.js";
     DeploymentsModule,
     BuildsModule,
     GithubModule,
+    HealthModule,
   ],
 })
 export class AppModule {}

@@ -1,4 +1,4 @@
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 
 export interface ContainerLabels {
@@ -19,76 +19,93 @@ export interface BuildImageOptions {
   tag: string;
 }
 
+/**
+ * Every docker invocation goes through execFileSync with an argv array and no
+ * shell. Traefik rule values contain backticks and parentheses, both of which a
+ * shell would interpret, and repository/branch names reach these arguments
+ * unsanitised.
+ */
 export class DockerService {
-  buildImage(options: BuildImageOptions): void {
-    const { context, dockerfile, tag } = options;
-    execSync(
-      `docker build -f ${dockerfile} -t ${tag} ${context}`,
-      { stdio: "pipe", timeout: 300_000 },
-    );
+  private run(args: string[], timeout: number): string {
+    return execFileSync("docker", args, {
+      stdio: "pipe",
+      timeout,
+      shell: false,
+      encoding: "utf-8",
+    }).trim();
   }
 
-  startContainer(options: StartContainerOptions): string {
+  buildImage(options: BuildImageOptions): void {
+    const { context, dockerfile, tag } = options;
+    this.run(["build", "-f", dockerfile, "-t", tag, context], 600_000);
+  }
+
+  /** Exposed separately so the argv can be asserted in tests. */
+  buildRunArgs(options: StartContainerOptions): string[] {
     const { imageTag, containerName, env, labels, network } = options;
     const name = containerName ?? `preview-${randomUUID().slice(0, 8)}`;
 
-    const args: string[] = ["docker run", "--rm", "-d"];
+    const args = ["run", "--detach", "--name", name];
 
     if (network) {
-      args.push(`--network ${network}`);
+      args.push("--network", network);
     }
 
-    // Pass environment variables
-    if (env) {
-      for (const [key, value] of Object.entries(env)) {
-        args.push(`-e ${key}=${value}`);
-      }
+    for (const [key, value] of Object.entries(env ?? {})) {
+      args.push("--env", `${key}=${value}`);
     }
 
-    // Set Traefik and custom labels
-    if (labels) {
-      for (const [key, value] of Object.entries(labels)) {
-        args.push(`--label ${key}=${value}`);
-      }
+    for (const [key, value] of Object.entries(labels ?? {})) {
+      args.push("--label", `${key}=${value}`);
     }
 
-    args.push(`--name ${name}`);
     args.push(imageTag);
+    return args;
+  }
 
-    const command = args.join(" ");
-    const output = execSync(command, { stdio: "pipe", timeout: 60_000 }).toString().trim();
-    return output; // container ID
+  startContainer(options: StartContainerOptions): string {
+    return this.run(this.buildRunArgs(options), 60_000);
   }
 
   stopContainer(containerId: string): void {
-    execSync(`docker stop ${containerId}`, { stdio: "pipe", timeout: 30_000 });
+    this.run(["stop", containerId], 30_000);
+  }
+
+  removeContainer(containerId: string): void {
+    try {
+      this.run(["rm", "--force", containerId], 30_000);
+    } catch {
+      // Already gone.
+    }
   }
 
   removeImage(imageTag: string): void {
     try {
-      execSync(`docker rmi ${imageTag}`, { stdio: "pipe", timeout: 60_000 });
+      this.run(["rmi", imageTag], 60_000);
     } catch {
-      // Image may already have been removed or is in use
+      // Image may already have been removed or is in use.
     }
   }
 
   containerExists(containerId: string): boolean {
     try {
-      const output = execSync(`docker ps -q --filter id=${containerId}`, {
-        stdio: "pipe",
-        timeout: 10_000,
-      }).toString().trim();
-      return output.length > 0;
+      return this.run(["ps", "--quiet", "--filter", `id=${containerId}`], 10_000).length > 0;
     } catch {
       return false;
     }
   }
 
   listManagedContainers(): Array<{ id: string; name: string; labels: Record<string, string> }> {
-    const output = execSync(
-      `docker ps --filter label=preview-platform-managed=true --format '{{.ID}}\t{{.Names}}'`,
-      { stdio: "pipe", timeout: 10_000 },
-    ).toString().trim();
+    const output = this.run(
+      [
+        "ps",
+        "--filter",
+        "label=preview-platform-managed=true",
+        "--format",
+        "{{.ID}}\t{{.Names}}",
+      ],
+      10_000,
+    );
 
     if (!output) return [];
 
@@ -100,10 +117,7 @@ export class DockerService {
 
   getContainerLogs(containerId: string, tail = 100): string {
     try {
-      return execSync(
-        `docker logs --tail ${tail} ${containerId}`,
-        { stdio: "pipe", timeout: 10_000 },
-      ).toString();
+      return this.run(["logs", "--tail", String(tail), containerId], 10_000);
     } catch {
       return "";
     }
