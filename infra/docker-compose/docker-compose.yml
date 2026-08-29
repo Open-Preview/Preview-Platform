@@ -57,11 +57,20 @@ services:
       context: ../../
       dockerfile: apps/api/Dockerfile
     environment:
+      # This stack is for local development. The image sets NODE_ENV=production,
+      # which makes the API refuse to start without a webhook secret: correct
+      # for a real deployment, unhelpful here.
+      NODE_ENV: development
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/preview_platform
       REDIS_URL: redis://redis:6379
       PREVIEW_BASE_DOMAIN: preview.localhost
       PORT: 3001
       CORS_ORIGIN: http://localhost:5173
+      DASHBOARD_URL: http://localhost:5173
+      # Set these in a .env beside this file to exercise the GitHub loop.
+      GITHUB_APP_ID: ${GITHUB_APP_ID:-}
+      GITHUB_PRIVATE_KEY: ${GITHUB_PRIVATE_KEY:-}
+      GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
     ports:
       - "3001:3001"
     networks:
@@ -85,6 +94,10 @@ services:
       PREVIEW_NETWORK: preview-platform
       # Health checks are routed through Traefik with an explicit Host header.
       PREVIEW_ROUTER_URL: http://traefik
+      DASHBOARD_URL: http://localhost:5173
+      # The worker updates the PR comment and commit status as a build runs.
+      GITHUB_APP_ID: ${GITHUB_APP_ID:-}
+      GITHUB_PRIVATE_KEY: ${GITHUB_PRIVATE_KEY:-}
     volumes:
       # Read-write: the worker builds images and starts containers through this
       # socket. A `:ro` mount would not restrict the Docker API anyway.

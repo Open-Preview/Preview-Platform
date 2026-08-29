@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
+import { redactCredentials } from "@preview-platform/github-integration";
 
 /**
  * As with DockerService, every git call uses an argv array and no shell — the
@@ -13,13 +14,21 @@ import { dirname } from "node:path";
  */
 export class GitService {
   private run(args: string[], cwd?: string): string {
-    return execFileSync("git", args, {
-      cwd,
-      stdio: "pipe",
-      timeout: 120_000,
-      shell: false,
-      encoding: "utf-8",
-    }).trim();
+    try {
+      return execFileSync("git", args, {
+        cwd,
+        stdio: "pipe",
+        timeout: 120_000,
+        shell: false,
+        encoding: "utf-8",
+      }).trim();
+    } catch (error) {
+      // A failing git command echoes the remote it was given, and for a
+      // private repository that URL carries a live installation token. The
+      // error travels into logs and into the PR comment, so it is rebuilt
+      // here with the credentials stripped out.
+      throw new Error(redactCredentials(describe(error)));
+    }
   }
 
   clone(repoUrl: string, ref: string, targetDir: string): void {
@@ -47,4 +56,14 @@ export class GitService {
     this.removeClone(targetDir);
     mkdirSync(dirname(targetDir), { recursive: true });
   }
+}
+
+/** execFileSync puts the useful half of a git failure on stderr, not message. */
+function describe(error: unknown): string {
+  if (error && typeof error === "object") {
+    const failure = error as { message?: string; stderr?: Buffer | string };
+    const stderr = failure.stderr?.toString().trim();
+    return [failure.message, stderr].filter(Boolean).join("\n");
+  }
+  return String(error);
 }

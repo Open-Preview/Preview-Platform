@@ -7,6 +7,7 @@ import { RepositoriesModule } from "../repositories/repositories.module.js";
 import { PullRequestsModule } from "../pull-requests/pull-requests.module.js";
 import { DeploymentsModule } from "../deployments/deployments.module.js";
 import { BuildsModule } from "../builds/builds.module.js";
+import { GithubReporterModule } from "./github-reporter.module.js";
 
 @Module({
   imports: [
@@ -15,6 +16,7 @@ import { BuildsModule } from "../builds/builds.module.js";
     PullRequestsModule,
     DeploymentsModule,
     BuildsModule,
+    GithubReporterModule,
   ],
   controllers: [GithubController],
   providers: [GithubService, GithubWebhookGuard],

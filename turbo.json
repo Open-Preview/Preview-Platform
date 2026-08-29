@@ -10,6 +10,10 @@
       "inputs": ["prisma/schema.prisma"],
       "cache": false
     },
+    "@preview-platform/api#build": {
+      "dependsOn": ["^build", "@preview-platform/api#db:generate"],
+      "outputs": ["dist/**"]
+    },
     "@preview-platform/worker#build": {
       "dependsOn": ["^build", "@preview-platform/api#db:generate"],
       "outputs": ["dist/**"]

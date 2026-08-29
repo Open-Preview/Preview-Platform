@@ -5,6 +5,12 @@ import { HealthcheckService } from "../services/healthcheck.service.js";
 import { ConfigReaderService } from "../services/config-reader.service.js";
 import { PreviewRuntimeService } from "../services/preview-runtime.service.js";
 import { prisma } from "../services/prisma.service.js";
+import {
+  authenticatedCloneUrl,
+  deploymentUrl,
+  previewReporter,
+} from "../services/github.service.js";
+import type { PreviewCommentState } from "@preview-platform/github-integration";
 import type { BuildPreviewJob } from "@preview-platform/shared";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -26,8 +32,25 @@ const runtime = new PreviewRuntimeService(BASE_DOMAIN);
 
 export async function handleBuildPreview(job: Job<BuildPreviewJob>) {
   const { deploymentId, repository, pullRequest, config: defaultConfig } = job.data;
+  const installationId = job.data.github.installationId;
 
   console.log(`[${deploymentId}] Starting build for PR #${pullRequest.number}`);
+
+  /** Reports progress back to the pull request. Never throws. */
+  const report = (
+    state: PreviewCommentState,
+    extra: { previewUrl?: string; expiresAt?: Date; detail?: string } = {},
+  ) =>
+    previewReporter.report({
+      installationId,
+      owner: repository.owner,
+      repo: repository.name,
+      pullNumber: pullRequest.number,
+      commitSha: pullRequest.headSha,
+      state,
+      dashboardUrl: deploymentUrl(deploymentId),
+      ...extra,
+    });
 
   try {
     // Step 1: Mark as cloning
@@ -41,7 +64,10 @@ export async function handleBuildPreview(job: Job<BuildPreviewJob>) {
     const cloneDir = join(WORKSPACE_DIR, deploymentId);
     console.log(`[${deploymentId}] Cloning ${repository.name} at ${pullRequest.headSha}`);
     mkdirSync(WORKSPACE_DIR, { recursive: true });
-    git.cloneCommit(repository.cloneUrl, pullRequest.headSha, cloneDir);
+
+    // Carries an installation token for private repositories — do not log it.
+    const cloneUrl = await authenticatedCloneUrl(repository.cloneUrl, installationId);
+    git.cloneCommit(cloneUrl, pullRequest.headSha, cloneDir);
 
     // Step 3: Read config
     const config = configReader.readConfig(cloneDir) ?? defaultConfig;
@@ -57,6 +83,7 @@ export async function handleBuildPreview(job: Job<BuildPreviewJob>) {
       where: { id: deploymentId },
       data: { status: "building" },
     });
+    await report("building");
 
     const imageTag = `preview-${repository.name.toLowerCase()}-${pullRequest.headSha.slice(0, 7)}:latest`;
     console.log(`[${deploymentId}] Building image: ${imageTag}`);
@@ -132,6 +159,8 @@ export async function handleBuildPreview(job: Job<BuildPreviewJob>) {
     });
 
     console.log(`[${deploymentId}] Preview ready: ${previewUrl}`);
+    await report("ready", { previewUrl, expiresAt });
+
     return { previewUrl, containerId };
   } catch (error) {
     console.error(`[${deploymentId}] Build failed:`, error);
@@ -139,6 +168,10 @@ export async function handleBuildPreview(job: Job<BuildPreviewJob>) {
     await prisma.deployment.update({
       where: { id: deploymentId },
       data: { status: "failed", completedAt: new Date() },
+    });
+
+    await report("failed", {
+      detail: error instanceof Error ? error.message : String(error),
     });
 
     // Clean up clone directory on failure

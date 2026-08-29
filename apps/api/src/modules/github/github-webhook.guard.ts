@@ -1,30 +1,50 @@
-import { Injectable, CanActivate, ExecutionContext } from "@nestjs/common";
+import {
+  Injectable,
+  CanActivate,
+  ExecutionContext,
+  Logger,
+  RawBodyRequest,
+} from "@nestjs/common";
 import { Request } from "express";
-import * as crypto from "node:crypto";
 import { ConfigService } from "../../config/config.service.js";
+import { verifySignature } from "./webhook-signature.js";
 
 @Injectable()
 export class GithubWebhookGuard implements CanActivate {
+  private readonly logger = new Logger(GithubWebhookGuard.name);
+
   constructor(private readonly config: ConfigService) {}
 
   canActivate(context: ExecutionContext): boolean {
     const secret = this.config.githubWebhookSecret;
-    if (!secret) return true; // Allow if not configured (development mode)
+    const request = context.switchToHttp().getRequest<RawBodyRequest<Request>>();
 
-    const request = context.switchToHttp().getRequest<Request>();
-    const signature = request.headers["x-hub-signature-256"] as string;
-    if (!signature) return false;
+    if (!secret) {
+      // Development bypass. main.ts warns loudly at boot, and ConfigService
+      // refuses to start without the secret when NODE_ENV=production.
+      this.logger.warn("Accepting unsigned webhook: GITHUB_WEBHOOK_SECRET is not set");
+      return true;
+    }
 
-    const payload = JSON.stringify(request.body);
-    const expected = `sha256=${crypto
-      .createHmac("sha256", secret)
-      .update(payload)
-      .digest("hex")}`;
-
-    try {
-      return crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
-    } catch {
+    const rawBody = request.rawBody;
+    if (!rawBody) {
+      // Only happens if the app was created without `rawBody: true`; the
+      // signature cannot be checked, so nothing is trusted.
+      this.logger.error("Rejecting webhook: raw body unavailable");
       return false;
     }
+
+    const signature = request.headers["x-hub-signature-256"];
+    const valid = verifySignature(
+      secret,
+      rawBody,
+      typeof signature === "string" ? signature : undefined,
+    );
+
+    if (!valid) {
+      this.logger.warn("Rejecting webhook: invalid X-Hub-Signature-256");
+    }
+
+    return valid;
   }
 }

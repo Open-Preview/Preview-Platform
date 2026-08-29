@@ -11,9 +11,10 @@
     "smoke": "tsx scripts/smoke-preview.ts"
   },
   "dependencies": {
-    "@prisma/client": "^6.6.0",
-    "@preview-platform/shared": "workspace:*",
     "@preview-platform/config-schema": "workspace:*",
+    "@preview-platform/github-integration": "workspace:*",
+    "@preview-platform/shared": "workspace:*",
+    "@prisma/client": "^6.6.0",
     "bullmq": "^5.48.0",
     "ioredis": "^5.6.0",
     "zod": "^3.24.0"

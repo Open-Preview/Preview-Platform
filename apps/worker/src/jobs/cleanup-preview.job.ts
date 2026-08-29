@@ -1,6 +1,11 @@
 import { Job } from "bullmq";
 import { DockerService } from "../services/docker.service.js";
 import { prisma } from "../services/prisma.service.js";
+import {
+  deploymentGithubContext,
+  deploymentUrl,
+  previewReporter,
+} from "../services/github.service.js";
 import type { CleanupPreviewJob } from "@preview-platform/shared";
 
 const docker = new DockerService();
@@ -41,6 +46,17 @@ export async function handleCleanupPreview(job: Job<CleanupPreviewJob>) {
       where: { id: deploymentId },
       data: { status: "destroyed", destroyedAt: new Date() },
     });
+
+    // The PR keeps its comment, now saying the environment is gone — otherwise
+    // it goes on advertising a URL that 404s.
+    const context = await deploymentGithubContext(deploymentId);
+    if (context) {
+      await previewReporter.report({
+        ...context,
+        state: "destroyed",
+        dashboardUrl: deploymentUrl(deploymentId),
+      });
+    }
 
     console.log(`[${deploymentId}] Cleanup complete`);
   } catch (error) {

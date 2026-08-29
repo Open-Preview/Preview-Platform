@@ -171,7 +171,36 @@ preview URL, and cleanup leaves no container behind. **Do not start Stage B unti
 **Goal:** implement "Attach preview URL to PR". `octokit` is already a dependency and is
 imported nowhere in the codebase — there are currently zero GitHub API calls.
 
-### B1. Fix webhook signature verification
+**Status: implemented (2026-08-29), partly unverified.** B1, B2 and B8 are verified end to
+end. B3–B7 are implemented and unit-tested, but their acceptance criteria call for a
+*registered GitHub App* and a test repository, which only the account owner can create — so
+the "open a real PR and watch the comment appear" half of B6, the private clone in B7, and the
+live `repos.get()` in B3 are still outstanding. Following `docs/github-app-setup.md` closes
+them in about ten minutes.
+
+Design decisions and findings:
+
+- **The GitHub code went into `packages/github-integration`**, the option this plan floated,
+  rather than being duplicated. Both the API (which posts the first comment) and the worker
+  (which updates it) need all of it, and the worker has no Nest DI — so the package is plain
+  framework-agnostic classes, and the API wraps them in a single provider
+  (`github-reporter.module.ts`).
+- **Everything routes through one `PreviewReporter.report()` call** that brings the comment and
+  the commit status in line with a deployment state. It never throws, and it no-ops when the
+  app is unconfigured, so the platform still runs end to end with no GitHub credentials at all.
+- **`prisma generate` was racing itself under turbo.** `api#build` ran it *and* `worker#build`
+  depended on `api#db:generate`, so two processes wrote the same client concurrently and
+  `pnpm build` failed intermittently on Windows. The build script no longer generates;
+  `api#build` now declares the same dependency the worker build does, and the API Dockerfile
+  gained the explicit `prisma generate` it had been getting for free.
+- **The API now refuses to start under `NODE_ENV=production` with no webhook secret**, because
+  the guard's development bypass would otherwise leave the endpoint open. The compose stack
+  sets `NODE_ENV=development` explicitly, since the image ships as production.
+- **No schema change was needed for the comment.** It is found by its
+  `<!-- preview-platform -->` marker, so there is no comment id to keep in sync, and a comment
+  a human deletes is simply recreated.
+
+### B1. [done] Fix webhook signature verification
 
 **Files:** `apps/api/src/main.ts`, `apps/api/src/modules/github/github-webhook.guard.ts:18`
 
@@ -186,7 +215,7 @@ at boot when the secret is absent so it can never be mistaken for configured.
 
 **Accept:** a request signed with the real algorithm passes; a tampered body is rejected.
 
-### B2. Persist the installation ID
+### B2. [done] Persist the installation ID
 
 **Files:** `apps/api/src/modules/repositories/repositories.service.ts`,
 `apps/api/src/modules/github/github.service.ts`
@@ -199,7 +228,7 @@ read from.
 **Accept:** after a `pull_request.opened` webhook, the repository row has a non-null
 `githubInstallationId`.
 
-### B3. GitHub App auth module
+### B3. [done] GitHub App auth module
 
 **New:** `apps/api/src/modules/github/github-app.service.ts`, plus a worker-side equivalent at
 `apps/worker/src/services/github-app.service.ts` (or lift both into a shared
@@ -211,7 +240,7 @@ auth, cache them until expiry, and expose `getInstallationOctokit(installationId
 **Accept:** a unit test with a mocked token endpoint, plus manual verification that
 `octokit.rest.repos.get()` succeeds against the test repo.
 
-### B4. PR comment service
+### B4. [done] PR comment service
 
 **New:** `apps/api/src/modules/github/github-comment.service.ts` (+ worker access)
 
@@ -223,7 +252,7 @@ with a link to the dashboard's log view (C4).
 **Accept:** opening a PR produces exactly one comment; three status transitions edit that same
 comment rather than adding new ones.
 
-### B5. Commit status service
+### B5. [done] Commit status service
 
 **New:** `apps/api/src/modules/github/github-status.service.ts` (+ worker access)
 
@@ -233,7 +262,7 @@ context `preview-platform`. `pending` on enqueue, `success` with the preview URL
 
 **Accept:** the PR's checks area shows the `preview-platform` status moving pending → success.
 
-### B6. Wire both into the API and the worker
+### B6. [done] Wire both into the API and the worker
 
 **Files:** `apps/api/src/modules/github/github.service.ts`,
 `apps/worker/src/jobs/build-preview.job.ts`, `apps/worker/src/jobs/cleanup-preview.job.ts`
@@ -248,7 +277,7 @@ preview that works but failed to comment is a degraded success, not a failure.
 **Accept:** open a real PR against a test repo → comment appears within seconds → preview URL
 lands in that same comment when ready → status turns green.
 
-### B7. Clone private repositories with an installation token
+### B7. [done] Clone private repositories with an installation token
 
 **Files:** `apps/worker/src/services/git.service.ts`,
 `apps/worker/src/jobs/build-preview.job.ts`
@@ -260,7 +289,7 @@ never reaches a log line or an error message — redact before logging.
 **Accept:** a private test repo clones successfully; no token substring appears in worker
 output.
 
-### B8. GitHub App setup documentation
+### B8. [done] GitHub App setup documentation
 
 **New:** `docs/github-app-setup.md`
 

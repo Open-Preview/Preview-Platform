@@ -32,6 +32,9 @@ importers:
       '@preview-platform/config-schema':
         specifier: workspace:*
         version: link:../../packages/config-schema
+      '@preview-platform/github-integration':
+        specifier: workspace:*
+        version: link:../../packages/github-integration
       '@preview-platform/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -44,9 +47,6 @@ importers:
       ioredis:
         specifier: ^5.6.0
         version: 5.11.1
-      octokit:
-        specifier: ^4.1.0
-        version: 4.1.4
       reflect-metadata:
         specifier: ^0.2.2
         version: 0.2.2
@@ -127,6 +127,9 @@ importers:
       '@preview-platform/config-schema':
         specifier: workspace:*
         version: link:../../packages/config-schema
+      '@preview-platform/github-integration':
+        specifier: workspace:*
+        version: link:../../packages/github-integration
       '@preview-platform/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -184,6 +187,19 @@ importers:
       typescript:
         specifier: ^5.8.0
         version: 5.9.3
+
+  packages/github-integration:
+    dependencies:
+      octokit:
+        specifier: ^4.1.0
+        version: 4.1.4
+    devDependencies:
+      typescript:
+        specifier: ^5.8.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.1.0
+        version: 3.2.6(@types/node@22.20.0)(jiti@2.7.0)(lightningcss@1.32.0)(terser@5.48.0)(tsx@4.22.4)
 
   packages/shared:
     devDependencies:

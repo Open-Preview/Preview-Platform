@@ -33,11 +33,32 @@ export class RepositoriesService {
     });
   }
 
-  async upsert(githubRepositoryId: number, owner: string, name: string) {
+  /**
+   * `installationId` is what lets anything outside a webhook handler talk to
+   * GitHub about this repository: the TTL cleaner and the dashboard actions
+   * have no payload to read it from.
+   */
+  async upsert(
+    githubRepositoryId: number,
+    owner: string,
+    name: string,
+    options: { installationId?: number; defaultBranch?: string } = {},
+  ) {
+    const { installationId, defaultBranch } = options;
+
+    // Undefined keys are omitted by Prisma, so a payload without an
+    // installation cannot blank out one already stored.
+    const fields = {
+      owner,
+      name,
+      githubInstallationId: installationId,
+      defaultBranch,
+    };
+
     return this.prisma.repository.upsert({
       where: { githubRepositoryId },
-      update: { owner, name },
-      create: { githubRepositoryId, owner, name },
+      update: fields,
+      create: { githubRepositoryId, ...fields },
     });
   }
 }

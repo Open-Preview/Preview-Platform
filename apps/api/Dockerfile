@@ -10,7 +10,8 @@ WORKDIR /app
 COPY . .
 RUN pnpm install --frozen-lockfile
 # `api...` = the api package plus the workspace packages it depends on.
-# The api build script runs `prisma generate` itself.
+# The Prisma client is generated, not vendored, and the build imports it.
+RUN pnpm --filter @preview-platform/api exec prisma generate
 RUN pnpm --filter @preview-platform/api... build
 
 FROM node:22-alpine AS runtime
